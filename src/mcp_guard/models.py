@@ -31,6 +31,9 @@ class ScanData:
     resources: list[dict] = field(default_factory=list)
     # Second tools/list snapshot, only when repeat comparison is requested.
     tools_second: list[dict] | None = None
+    # Non-fatal collection problems (e.g. a listing page that failed after
+    # earlier pages succeeded); surfaced in both report formats.
+    notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -42,4 +45,5 @@ class ScanData:
             "tools": self.tools,
             "prompts": self.prompts,
             "resources": self.resources,
+            "notes": self.notes,
         }
