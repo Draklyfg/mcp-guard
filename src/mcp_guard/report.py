@@ -26,6 +26,7 @@ def render_json(data: ScanData, findings: list[Finding]) -> str:
         "resources": len(data.resources),
         "findings": len(findings),
         "by_severity": counts,
+        "notes": len(data.notes),
     }
     return json.dumps(payload, indent=2, ensure_ascii=False)
 
@@ -45,6 +46,8 @@ def render_text(data: ScanData, findings: list[Finding]) -> str:
     )
     if data.tools_second is not None:
         lines.append("Repeat:    second listing collected for change comparison")
+    for note in data.notes:
+        lines.append(f"Note:      {note}")
     lines.append("")
     lines.append("Tools:")
     if data.tools:
