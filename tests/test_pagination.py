@@ -60,3 +60,50 @@ def test_repeat_detects_change_on_second_page_only(tmp_path):
     findings = run_checks(data)
     rug = [f for f in findings if f.check_id == "RUG-001"]
     assert [f.tool for f in rug] == ["gamma"]
+
+
+def test_repeat_second_listing_page_failure_is_inconclusive(tmp_path):
+    # First listing complete, second dies on page 2: gamma was never
+    # fetched the second time, so it must not be reported as removed.
+    state = tmp_path / "launches.txt"
+    data = collect_fixture("fail2_second", str(state), repeat=True)
+    assert [t["name"] for t in data.tools] == ["alpha", "beta", "gamma"]
+    assert [t["name"] for t in data.tools_second] == ["alpha", "beta"]
+    assert data.tools_complete
+    assert not data.tools_second_complete
+    findings = run_checks(data)
+    assert not [f for f in findings if f.check_id == "RUG-001"]
+    assert any("(second listing)" in n and "later page" in n
+               for n in data.notes)
+    assert any("comparison was not performed" in n for n in data.notes)
+
+
+def test_repeat_second_listing_repeated_cursor_is_inconclusive(tmp_path):
+    # First listing complete, second loops on a repeated cursor: the
+    # partial second listing must not produce rug-pull findings either.
+    state = tmp_path / "launches.txt"
+    data = collect_fixture("loop_second", str(state), repeat=True)
+    assert {t["name"] for t in data.tools} == {"alpha", "beta", "gamma"}
+    assert {t["name"] for t in data.tools_second} == {"alpha", "beta"}
+    assert data.tools_complete
+    assert not data.tools_second_complete
+    findings = run_checks(data)
+    assert not [f for f in findings if f.check_id == "RUG-001"]
+    assert any("(second listing)" in n and "cursor" in n
+               for n in data.notes)
+    assert any("comparison was not performed" in n for n in data.notes)
+
+
+def test_repeat_first_listing_page_failure_is_inconclusive(tmp_path):
+    # Symmetric case: the first listing is the partial one. Gamma was
+    # fetched only the second time, but that proves nothing either.
+    state = tmp_path / "launches.txt"
+    data = collect_fixture("fail2_first", str(state), repeat=True)
+    assert [t["name"] for t in data.tools] == ["alpha", "beta"]
+    assert {t["name"] for t in data.tools_second} == {
+        "alpha", "beta", "gamma"}
+    assert not data.tools_complete
+    assert data.tools_second_complete
+    findings = run_checks(data)
+    assert not [f for f in findings if f.check_id == "RUG-001"]
+    assert any("comparison was not performed" in n for n in data.notes)
