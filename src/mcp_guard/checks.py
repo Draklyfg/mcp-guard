@@ -104,26 +104,32 @@ def _excerpt(text: str, start: int, end: int, pad: int = 40) -> str:
     return ("..." if lo > 0 else "") + snippet + ("..." if hi < len(text) else "")
 
 
-def _check_injection(tool: dict, what: str = "Tool description") -> list[Finding]:
-    """Scan a description-like text for injection bait.
+def _injection_findings(text: str, subject: str, what: str) -> list[Finding]:
+    """Scan one reader-facing text for injection bait.
 
-    ``what`` names the text being scanned ("Tool description",
-    "Prompt description", "Resource description", "Resource URI", ...)
-    so the finding message describes the text accurately.
+    ``subject`` identifies the entry the finding belongs to (its name, or
+    its URI when it has no name); ``what`` names the text being scanned
+    ("Tool description", "Prompt name", "Resource URI", ...) so the
+    finding message describes the text accurately.
     """
     findings = []
-    desc = tool.get("description") or ""
     for pattern, severity, label in _INJECTION_PATTERNS:
-        m = re.search(pattern, desc, flags=re.IGNORECASE)
+        m = re.search(pattern, text, flags=re.IGNORECASE)
         if m:
             findings.append(Finding(
                 check_id="INJ-001",
                 severity=severity,
-                tool=tool["name"],
+                tool=subject,
                 message=f"{what} contains instruction-like text: {label}.",
-                evidence=_excerpt(desc, m.start(), m.end()),
+                evidence=_excerpt(text, m.start(), m.end()),
             ))
     return findings
+
+
+def _check_injection(tool: dict, what: str = "Tool description") -> list[Finding]:
+    """Scan an entry's description for injection bait."""
+    return _injection_findings(
+        tool.get("description") or "", tool["name"], what)
 
 
 def _unicode_findings(text: str, tool_name: str, where: str) -> list[Finding]:
@@ -356,6 +362,13 @@ def _tool_fingerprint(tool: dict) -> str:
 def _check_repeat(data: ScanData) -> list[Finding]:
     if data.tools_second is None:
         return []
+    if not (data.tools_complete and data.tools_second_complete):
+        # At least one listing is partial (a page failed or the server
+        # repeated a cursor), so a set difference proves nothing: tools
+        # that merely failed to be fetched would look added or removed.
+        # The comparison is inconclusive and reports nothing; the
+        # collection layer records a note saying it was not performed.
+        return []
     findings = []
     first = {t["name"]: _tool_fingerprint(t) for t in data.tools}
     second = {t["name"]: _tool_fingerprint(t) for t in data.tools_second}
@@ -383,39 +396,75 @@ def _check_repeat(data: ScanData) -> list[Finding]:
     return findings
 
 
+def _dedupe(findings: list[Finding]) -> list[Finding]:
+    """Drop exact duplicate findings.
+
+    The same text can be reachable through more than one scan path (a
+    resource URI doubling as its identifier, say); an identical finding
+    — same check, severity, subject, message and evidence — carries no
+    extra information the second time. Findings that differ in any
+    field (a name and a description with the same bait text, for
+    example) are distinct and are all kept.
+    """
+    seen: set[tuple] = set()
+    unique: list[Finding] = []
+    for f in findings:
+        key = (f.check_id, f.severity, f.tool, f.message, f.evidence)
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    return unique
+
+
 def run_checks(data: ScanData) -> list[Finding]:
     findings: list[Finding] = []
     findings += _check_server(data)
     for tool in data.tools:
+        # A tool's name is reader-facing text too: scan it for
+        # injection bait, as is already done for prompt and resource
+        # names, not just its description.
+        findings += _injection_findings(
+            tool["name"], tool["name"], "Tool name")
         findings += _check_injection(tool)
         findings += _check_unicode(tool)
         findings += _check_capabilities(tool)
         findings += _check_schema(tool)
         findings += _check_name(tool)
     # Prompts and resources are also reader-facing text; scan them for
-    # injection bait and hidden Unicode with the same detectors.
+    # injection bait and hidden Unicode with the same detectors. Names
+    # are scanned as well as descriptions: a name is exactly the text a
+    # reader (or a model) sees first in a listing.
     for prompt in data.prompts:
-        pseudo = {"name": prompt["name"],
+        name = prompt["name"]
+        pseudo = {"name": name,
                   "description": prompt.get("description") or "",
                   "input_schema": {}}
+        findings += _injection_findings(name, name, "Prompt name")
         findings += _check_injection(pseudo, "Prompt description")
         findings += _check_unicode(pseudo, "Prompt")
     for resource in data.resources:
         name = resource.get("name") or ""
         uri = resource.get("uri") or ""
+        description = resource.get("description") or ""
         ident = name or uri
-        pseudo = {"name": ident,
-                  "description": resource.get("description") or "",
-                  "input_schema": {}}
-        resource_findings = _check_injection(pseudo, "Resource description")
-        resource_findings += _check_unicode(pseudo, "Resource")
-        if uri and uri != ident:
-            # The URI itself is reader-facing too: hidden characters or
-            # instruction-like text can hide in it just as well.
-            uri_pseudo = {"name": ident, "description": uri,
-                          "input_schema": {}}
-            resource_findings += _check_injection(uri_pseudo, "Resource URI")
+        resource_findings: list[Finding] = []
+        # Injection: name, description and URI are all reader-facing.
+        # The URI is scanned even when the resource has no name (in
+        # which case it doubles as the entry's identifier).
+        if name:
+            resource_findings += _injection_findings(
+                name, ident, "Resource name")
+        resource_findings += _injection_findings(
+            description, ident, "Resource description")
+        if uri:
+            resource_findings += _injection_findings(
+                uri, ident, "Resource URI")
+        # Unicode: the same three texts, each labelled by what it is.
+        resource_findings += _unicode_findings(name, ident, "Resource name")
+        resource_findings += _unicode_findings(
+            description, ident, "Resource description")
+        if uri:
             resource_findings += _unicode_findings(uri, ident, "Resource URI")
         findings += resource_findings
     findings += _check_repeat(data)
-    return findings
+    return _dedupe(findings)
