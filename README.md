@@ -23,7 +23,10 @@ Paginated listings are followed to the end: if a server splits its tools,
 prompts or resources across pages with `nextCursor`, every page is read.
 If a later page fails, or a server repeats a cursor, paging stops and the
 report notes that the inventory may be incomplete instead of failing the
-whole scan.
+whole scan. Under `--repeat`, if either tool listing is incomplete the
+rug-pull comparison is skipped and the report notes that it was not
+performed: a partial listing cannot be compared reliably, because tools
+that merely failed to be fetched would look added or removed.
 
 ## Install
 
@@ -64,7 +67,7 @@ mcp-guard scan --repeat -- python3 server.py
 | `--json` | off | Print a JSON report instead of the text report. |
 | `--fail-on` | `high` | Exit with status 1 when any finding is at or above this severity (`info`, `low`, `medium`, `high`, `critical`). |
 | `--timeout` | `30` | Seconds to wait for the target server to start and answer. |
-| `--repeat` | off | Launch the server twice, compare the two tool listings, and report differences as `RUG-001`. |
+| `--repeat` | off | Launch the server twice, compare the two tool listings, and report differences as `RUG-001`. The comparison only runs when both listings are complete; if one is cut short it is skipped and the report notes it was not performed. |
 
 ### Exit codes
 
@@ -78,7 +81,7 @@ mcp-guard scan --repeat -- python3 server.py
 
 | ID | Severity | What it detects |
 | --- | --- | --- |
-| `INJ-001` | medium–critical | Instruction-like text in tool, prompt or resource descriptions (and resource URIs): orders to ignore previous instructions, absolute directives ("you must always…"), hooks on every interaction, and instructions to conceal behaviour from the user. |
+| `INJ-001` | medium–critical | Instruction-like text in reader-facing text — tool descriptions, prompt and resource names and descriptions, and resource URIs: orders to ignore previous instructions, absolute directives ("you must always…"), hooks on every interaction, and instructions to conceal behaviour from the user. |
 | `UNI-001` | high | Zero-width characters (U+200B, U+200C, U+200D, U+2060, U+FEFF) in names or descriptions — they can hide text from human review. |
 | `UNI-002` | high | Bidirectional control characters (U+202A–U+202E, U+2066–U+2069) that can reorder how text is displayed. |
 | `UNI-003` | medium | Homoglyph characters from Cyrillic/Greek blocks inside Latin-looking names or descriptions. |
@@ -93,7 +96,7 @@ mcp-guard scan --repeat -- python3 server.py
 | `NAM-002` | medium | Whitespace or non-ASCII characters in a tool name. |
 | `NAM-003` | medium | Description longer than 1500 characters — context stuffing that can bury directives in bulk text. |
 | `SRV-001` | low | Server did not report a complete name/version pair at initialisation. |
-| `RUG-001` | high | With `--repeat`: a tool appeared, disappeared, or changed description/schema between the two listings. |
+| `RUG-001` | high | With `--repeat`: a tool appeared, disappeared, or changed description/schema between the two listings. Only reported when both listings were fetched completely; if a listing is cut short the comparison is inconclusive and is skipped. |
 
 Capability checks are heuristic: they flag exposure so a human can verify
 that the capability is genuinely needed, scoped and sandboxed. A finding is
@@ -114,8 +117,9 @@ The test suite ships three fixture servers under `tests/fixtures/`:
 - `shady_server.py` — a deliberately hostile server embedding every pattern
   listed above; the suite asserts that each expected check fires.
 - `paginated_server.py` — a server whose listings span multiple pages,
-  with variants that loop on a repeated cursor, fail on a later page, or
-  re-split the same tool set between repeat listings.
+  with variants that loop on a repeated cursor, fail on a later page,
+  re-split the same tool set between repeat listings, or break on only
+  one of the two repeat listings.
 
 ## Limitations
 
