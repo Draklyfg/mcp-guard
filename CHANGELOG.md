@@ -1,0 +1,46 @@
+# Changelog
+
+**English** | [简体中文](CHANGELOG.zh-CN.md)
+
+All notable changes to this project are documented here. The format is
+based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+project follows [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-05
+
+Initial release.
+
+### Added
+
+- `mcp-guard scan -- <command> [args...]` launches a target MCP server
+  over stdio using the official `mcp` Python SDK, inventories its tools,
+  prompts and resources, and scans the inventory. The target's tools are
+  never called; only the listings are read.
+- Sixteen checks:
+  - `INJ-001` — instruction-like text in descriptions (orders to ignore
+    previous instructions, absolute directives, concealment from the
+    user), rated medium to critical depending on the pattern.
+  - `UNI-001` / `UNI-002` / `UNI-003` — zero-width characters, bidi
+    controls, and Cyrillic/Greek homoglyphs in names and descriptions.
+  - `CAP-001` to `CAP-004` — over-broad capabilities inferred from
+    names, descriptions and schemas: arbitrary shell execution, broad
+    file write/delete, arbitrary-URL fetching, and credential access.
+  - `SCH-001` to `SCH-003` — missing descriptions or schemas,
+    parameters without types, and free-form object parameters.
+  - `NAM-001` to `NAM-003` — tool names colliding with system names,
+    whitespace or non-ASCII in names, and oversized descriptions.
+  - `SRV-001` — incomplete server name/version at initialisation.
+  - `RUG-001` — with `--repeat`, the server is listed twice and any
+    tool that appears, disappears or changes between the listings is
+    flagged (rug-pull detection).
+- Human-readable text report and a `--json` machine-readable report.
+- `--fail-on` severity threshold (default `high`) driving the exit
+  code: 0 when clean, 1 when a finding is at or above the threshold,
+  2 when the scan itself fails.
+- Clean failure handling: a missing binary, a crashing server, or a
+  server that never answers produces a one-line error on stderr and
+  exit code 2, never a traceback. `--timeout` bounds how long a scan
+  waits (default 30 s).
+- Test suite (37 tests) built around two fixture servers: a clean one
+  that must produce no findings at medium severity or above, and a
+  deliberately shady one that must trigger every expected check.
