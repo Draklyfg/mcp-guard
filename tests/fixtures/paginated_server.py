@@ -11,10 +11,15 @@ Modes (first command-line argument):
   launch serves the same tools split and ordered differently.
 - ``change2`` — like ``repaginate``, but the tool that only appears on
   page 2 changes its description between the two launches.
+- ``fail2_first`` / ``fail2_second`` — with ``--repeat``, one launch
+  serves the complete two-page listing while the other raises on its
+  second page, so exactly one of the two listings is partial.
+- ``loop_second`` — with ``--repeat``, the first launch lists
+  completely while the second repeats its pagination cursor forever.
 
-``repaginate``/``change2`` need to know which launch they are in, so they
-take a state-file path as the second argument: each launch increments a
-counter stored there.
+``repaginate``/``change2`` and the ``*_first``/``*_second`` modes need
+to know which launch they are in, so they take a state-file path as the
+second argument: each launch increments a counter stored there.
 
 Run with: python paginated_server.py [mode] [state-file]
 """
@@ -91,6 +96,36 @@ elif MODE == "fail2":
                     _tool("beta", "Second tool, first page."),
                 ],
                 nextCursor="page-2",
+            )
+        raise RuntimeError("boom on page 2")
+
+elif MODE in ("fail2_first", "fail2_second", "loop_second"):
+
+    @server.list_tools()
+    async def list_tools(req: types.ListToolsRequest) -> types.ListToolsResult:
+        # Exactly one launch is broken; which one depends on the mode.
+        broken = (LAUNCH > 0) if MODE != "fail2_first" else (LAUNCH == 0)
+        cursor = _cursor_of(req)
+        if cursor is None:
+            return types.ListToolsResult(
+                tools=[
+                    _tool("alpha", "First tool, first page."),
+                    _tool("beta", "Second tool, first page."),
+                ],
+                nextCursor="again" if (broken and MODE == "loop_second")
+                else "page-2",
+            )
+        if not broken:
+            return types.ListToolsResult(
+                tools=[_tool("gamma", "Third tool, only on page two.")],
+                nextCursor=None,
+            )
+        if MODE == "loop_second":
+            # Same cursor again, forever: the client must stop paging,
+            # leaving this listing partial.
+            return types.ListToolsResult(
+                tools=[_tool("alpha", "First tool, first page.")],
+                nextCursor="again",
             )
         raise RuntimeError("boom on page 2")
 
