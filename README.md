@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/Draklyfg/mcp-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Draklyfg/mcp-guard/actions/workflows/ci.yml)
 
+**English** | [简体中文](README.zh-CN.md)
+
 A security auditor for MCP (Model Context Protocol) servers.
 
 `mcp-guard` launches a target MCP server over stdio, inventories the tools,
