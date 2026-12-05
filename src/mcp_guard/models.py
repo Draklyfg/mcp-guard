@@ -31,6 +31,14 @@ class ScanData:
     resources: list[dict] = field(default_factory=list)
     # Second tools/list snapshot, only when repeat comparison is requested.
     tools_second: list[dict] | None = None
+    # Whether each tools listing was fetched to its last page. A listing
+    # cut short (a later page failed, or the server repeated a cursor) is
+    # partial, and a partial listing cannot be compared with another
+    # one: tools that merely failed to be fetched would look added or
+    # removed. The repeat check therefore only runs when both listings
+    # are complete.
+    tools_complete: bool = True
+    tools_second_complete: bool = True
     # Non-fatal collection problems (e.g. a listing page that failed after
     # earlier pages succeeded); surfaced in both report formats.
     notes: list[str] = field(default_factory=list)
