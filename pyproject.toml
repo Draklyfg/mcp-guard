@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-guard"
-version = "0.1.0"
+version = "0.1.1"
 description = "Security auditor for MCP (Model Context Protocol) servers: inventories tools over stdio and scans them for injection bait, hidden Unicode, over-broad capabilities and schema problems."
 readme = "README.md"
 requires-python = ">=3.11"
