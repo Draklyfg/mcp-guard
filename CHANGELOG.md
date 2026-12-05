@@ -28,6 +28,24 @@ project follows [Semantic Versioning](https://semver.org/).
   text that was actually scanned — "Prompt description", "Resource
   description", "Resource URI" and so on — instead of always saying
   "Tool description" with the real kind prefixed onto the message.
+- The `--repeat` comparison no longer runs when a tool listing is
+  incomplete. Previously, if the second listing stopped early (a later
+  page failed, or the server repeated a cursor), tools that were
+  simply never fetched were reported as removed (`RUG-001`); the same
+  applied in reverse when the first listing was the partial one. The
+  pagination layer now records whether each listing was fetched to
+  the last page, the comparison only runs when both are complete, and
+  the report notes when it was not performed.
+- `INJ-001` now also scans prompt and resource names, and the URI of
+  resources that have no name. Previously only descriptions (and the
+  URIs of named resources) were scanned, so instruction-like text in
+  a name, or in an unnamed resource's URI, was missed. Identical
+  findings produced through more than one scan path are now reported
+  once.
+- `INJ-001` now also scans tool names. Previously a tool whose name
+  itself was instruction-like text was only flagged when its
+  description was; tool, prompt and resource names are now all
+  covered the same way.
 
 ## [0.1.0] - 2026-12-05
 
