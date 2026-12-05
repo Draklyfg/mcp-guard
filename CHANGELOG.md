@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- Paginated listings are now followed to the end. Tools, prompts and
+  resources split across pages with `nextCursor` were previously scanned
+  only up to the first page. A cursor the server repeats stops paging
+  instead of looping forever, and a failure on a later page keeps the
+  items already collected; both cases are recorded as notes in the text
+  and JSON reports rather than failing the whole scan.
+- Resources are now scanned by the `INJ-001` and `UNI-001`–`UNI-003`
+  checks, like tools and prompts already were. A resource's name,
+  description and URI are covered, and findings identify the resource.
+- The `--repeat` rug-pull comparison (`RUG-001`) now snapshots the full
+  tool list across all pages, so a change that only occurs on a later
+  page is detected. The comparison remains keyed by tool name, so the
+  same tool set arriving in a different order or page split is not
+  flagged.
+- Finding messages from the injection and Unicode checks now name the
+  text that was actually scanned — "Prompt description", "Resource
+  description", "Resource URI" and so on — instead of always saying
+  "Tool description" with the real kind prefixed onto the message.
+
 ## [0.1.0] - 2026-12-05
 
 Initial release.
