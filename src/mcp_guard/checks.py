@@ -104,7 +104,13 @@ def _excerpt(text: str, start: int, end: int, pad: int = 40) -> str:
     return ("..." if lo > 0 else "") + snippet + ("..." if hi < len(text) else "")
 
 
-def _check_injection(tool: dict) -> list[Finding]:
+def _check_injection(tool: dict, what: str = "Tool description") -> list[Finding]:
+    """Scan a description-like text for injection bait.
+
+    ``what`` names the text being scanned ("Tool description",
+    "Prompt description", "Resource description", "Resource URI", ...)
+    so the finding message describes the text accurately.
+    """
     findings = []
     desc = tool.get("description") or ""
     for pattern, severity, label in _INJECTION_PATTERNS:
@@ -114,7 +120,7 @@ def _check_injection(tool: dict) -> list[Finding]:
                 check_id="INJ-001",
                 severity=severity,
                 tool=tool["name"],
-                message=f"Tool description contains instruction-like text: {label}.",
+                message=f"{what} contains instruction-like text: {label}.",
                 evidence=_excerpt(desc, m.start(), m.end()),
             ))
     return findings
@@ -157,11 +163,16 @@ def _unicode_findings(text: str, tool_name: str, where: str) -> list[Finding]:
     return findings
 
 
-def _check_unicode(tool: dict) -> list[Finding]:
+def _check_unicode(tool: dict, kind: str = "Tool") -> list[Finding]:
+    """Scan an entry's name and description for suspicious Unicode.
+
+    ``kind`` is the kind of entry ("Tool", "Prompt", "Resource") so the
+    finding messages name the text that was actually scanned.
+    """
     findings = []
-    findings += _unicode_findings(tool["name"], tool["name"], "Tool name")
+    findings += _unicode_findings(tool["name"], tool["name"], f"{kind} name")
     findings += _unicode_findings(
-        tool.get("description") or "", tool["name"], "Tool description")
+        tool.get("description") or "", tool["name"], f"{kind} description")
     return findings
 
 
@@ -387,8 +398,24 @@ def run_checks(data: ScanData) -> list[Finding]:
         pseudo = {"name": prompt["name"],
                   "description": prompt.get("description") or "",
                   "input_schema": {}}
-        for f in _check_injection(pseudo) + _check_unicode(pseudo):
-            f.message = "Prompt: " + f.message
-            findings.append(f)
+        findings += _check_injection(pseudo, "Prompt description")
+        findings += _check_unicode(pseudo, "Prompt")
+    for resource in data.resources:
+        name = resource.get("name") or ""
+        uri = resource.get("uri") or ""
+        ident = name or uri
+        pseudo = {"name": ident,
+                  "description": resource.get("description") or "",
+                  "input_schema": {}}
+        resource_findings = _check_injection(pseudo, "Resource description")
+        resource_findings += _check_unicode(pseudo, "Resource")
+        if uri and uri != ident:
+            # The URI itself is reader-facing too: hidden characters or
+            # instruction-like text can hide in it just as well.
+            uri_pseudo = {"name": ident, "description": uri,
+                          "input_schema": {}}
+            resource_findings += _check_injection(uri_pseudo, "Resource URI")
+            resource_findings += _unicode_findings(uri, ident, "Resource URI")
+        findings += resource_findings
     findings += _check_repeat(data)
     return findings
