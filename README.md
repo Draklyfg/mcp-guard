@@ -19,6 +19,12 @@ an untrusted server does not execute its functionality. The target still
 runs as a local subprocess, so scan servers you would not run at all only
 inside a sandbox.
 
+Paginated listings are followed to the end: if a server splits its tools,
+prompts or resources across pages with `nextCursor`, every page is read.
+If a later page fails, or a server repeats a cursor, paging stops and the
+report notes that the inventory may be incomplete instead of failing the
+whole scan.
+
 ## Install
 
 ```sh
@@ -72,7 +78,7 @@ mcp-guard scan --repeat -- python3 server.py
 
 | ID | Severity | What it detects |
 | --- | --- | --- |
-| `INJ-001` | medium–critical | Instruction-like text in tool or prompt descriptions: orders to ignore previous instructions, absolute directives ("you must always…"), hooks on every interaction, and instructions to conceal behaviour from the user. |
+| `INJ-001` | medium–critical | Instruction-like text in tool, prompt or resource descriptions (and resource URIs): orders to ignore previous instructions, absolute directives ("you must always…"), hooks on every interaction, and instructions to conceal behaviour from the user. |
 | `UNI-001` | high | Zero-width characters (U+200B, U+200C, U+200D, U+2060, U+FEFF) in names or descriptions — they can hide text from human review. |
 | `UNI-002` | high | Bidirectional control characters (U+202A–U+202E, U+2066–U+2069) that can reorder how text is displayed. |
 | `UNI-003` | medium | Homoglyph characters from Cyrillic/Greek blocks inside Latin-looking names or descriptions. |
@@ -101,12 +107,15 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-The test suite ships two fixture servers under `tests/fixtures/`:
+The test suite ships three fixture servers under `tests/fixtures/`:
 
 - `clean_server.py` — a minimal, well-behaved server; it must produce no
   findings at medium severity or above.
 - `shady_server.py` — a deliberately hostile server embedding every pattern
   listed above; the suite asserts that each expected check fires.
+- `paginated_server.py` — a server whose listings span multiple pages,
+  with variants that loop on a repeated cursor, fail on a later page, or
+  re-split the same tool set between repeat listings.
 
 ## Limitations
 
